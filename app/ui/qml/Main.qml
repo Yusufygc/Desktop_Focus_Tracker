@@ -16,6 +16,39 @@ ApplicationWindow {
         color: Theme.surface0
     }
 
+    function bringToFront() {
+        if (miniWindow.visible) {
+            miniWindow.show()
+            miniWindow.raise()
+            miniWindow.requestActivate()
+            return
+        }
+        root.show()
+        if (root.visibility === Window.Minimized) {
+            root.showNormal()
+        }
+        root.raise()
+        root.requestActivate()
+    }
+
+    function requestQuit() {
+        if (sessionBridge.isActive) {
+            if (miniWindow.visible) {
+                root._restoreFromMini()
+            } else {
+                root.show()
+                if (root.visibility === Window.Minimized) {
+                    root.showNormal()
+                }
+            }
+            root.raise()
+            root.requestActivate()
+            closeDialog.open()
+            return
+        }
+        Qt.quit()
+    }
+
     // Pencere kapatma (X): aktif seans yoksa uygulama tamamen kapanır.
     // Aktif seans varken önce onay diyaloğu açılır — "Kaydet & Çık" zaten Qt.quit() çağırıyor.
     onClosing: function(close) {
@@ -35,13 +68,32 @@ ApplicationWindow {
     }
 
     function _getScreenBounds(win) {
-        var availW = (Screen.desktopAvailableWidth && Screen.desktopAvailableWidth > 0)
-            ? Screen.desktopAvailableWidth : (Screen.width || 1920)
-        var availH = (Screen.desktopAvailableHeight && Screen.desktopAvailableHeight > 0)
-            ? Screen.desktopAvailableHeight : (Screen.height || 1080)
-        var vx = Screen.virtualX || 0
-        var vy = Screen.virtualY || 0
+        var target = win || root
+        var cx = Math.round((target.x || 0) + (target.width || 0) / 2)
+        var cy = Math.round((target.y || 0) + (target.height || 0) / 2)
+        if (AppConfig && AppConfig.screenAvailableGeometry) {
+            var g = AppConfig.screenAvailableGeometry(cx, cy)
+            if (g && g.width > 0 && g.height > 0) {
+                return g
+            }
+        }
+        var scr = target.screen || root.screen
+        var availW = (scr && scr.width > 0) ? scr.width : (Screen.width || 1920)
+        var availH = (scr && scr.height > 0) ? scr.height : (Screen.height || 1080)
+        var vx = (scr && scr.virtualX !== undefined) ? scr.virtualX : (Screen.virtualX || 0)
+        var vy = (scr && scr.virtualY !== undefined) ? scr.virtualY : (Screen.virtualY || 0)
         return { x: vx, y: vy, width: availW, height: availH }
+    }
+
+    function _centerRootOnBounds(b) {
+        var maxW = Math.max(400, b.width - 24)
+        var maxH = Math.max(300, b.height - 64)
+        var targetW = Math.min(Math.max(root.width, AppConfig.windowMinWidth), maxW)
+        var targetH = Math.min(Math.max(root.height, AppConfig.windowMinHeight), maxH)
+        if (root.width !== targetW) root.width = targetW
+        if (root.height !== targetH) root.height = targetH
+        root.x = b.x + Math.max(8, Math.round((b.width - targetW) / 2))
+        root.y = b.y + Math.max(32, Math.round((b.height - targetH) / 2))
     }
 
     function _clampToScreen() {
@@ -87,6 +139,8 @@ ApplicationWindow {
     }
 
     function _restoreFromMini() {
+        miniDistractionWindow.close()
+        var b = _getScreenBounds(miniWindow)
         if (miniWindow.screen) {
             if (_isVirtualScreen(miniWindow.screen) && Qt.application.screens && Qt.application.screens.length > 0) {
                 root.screen = Qt.application.screens[0]
@@ -94,17 +148,19 @@ ApplicationWindow {
                 root.screen = miniWindow.screen
             }
         }
-        var b = _getScreenBounds(root)
-        var nx = miniWindow.x + Math.round((miniWindow.width - root.width) / 2)
-        var ny = miniWindow.y + Math.round((miniWindow.height - root.height) / 2)
-        if (nx < b.x) nx = b.x
-        if (nx + root.width > b.x + b.width) nx = b.x + b.width - root.width
-        if (ny < b.y) ny = b.y
-        if (ny + root.height > b.y + b.height) ny = b.y + b.height - root.height
-        root.x = nx
-        root.y = ny
         miniWindow.hide()
+        if (root.visibility === Window.Maximized || root.visibility === Window.Minimized) {
+            root.showNormal()
+        }
+        _centerRootOnBounds(b)
         root.show()
+        root.raise()
+        root.requestActivate()
+        Qt.callLater(function() {
+            if (root.visible && root.visibility !== Window.Maximized && root.visibility !== Window.FullScreen) {
+                _centerRootOnBounds(b)
+            }
+        })
     }
 
     RowLayout {
@@ -176,10 +232,22 @@ ApplicationWindow {
         onStartRequested: {
             sessionBridge.startSession(trackerPage.currentSubjectText)
         }
+        onDistractionRequested: {
+            if (miniDistractionWindow.visible) {
+                miniDistractionWindow.close()
+            } else {
+                miniDistractionWindow.openNear(miniWindow, root._getScreenBounds(miniWindow))
+            }
+        }
         onFinishRequested: {
             root._restoreFromMini()
             trackerPage.triggerFinish()
         }
+    }
+
+    MiniDistractionWindow {
+        id: miniDistractionWindow
+        onSaved: (category, note) => sessionBridge.recordDistraction(category, note)
     }
 
     // ── Hata bildirimi ────────────────────────────────────────────
@@ -188,7 +256,11 @@ ApplicationWindow {
         anchors.fill: parent
     }
 
-    Connections { target: sessionBridge;   function onErrorOccurred(msg) { errorToast.show(msg) } }
+    Connections {
+        target: sessionBridge
+        function onErrorOccurred(msg) { errorToast.show(msg) }
+        function onSessionFinished() { miniDistractionWindow.close() }
+    }
     Connections { target: analyticsBridge; function onErrorOccurred(msg) { errorToast.show(msg) } }
     Connections { target: categoryBridge;  function onErrorOccurred(msg) { errorToast.show(msg) } }
     Connections { target: subjectBridge;   function onErrorOccurred(msg) { errorToast.show(msg) } }
@@ -208,6 +280,9 @@ ApplicationWindow {
         phaseLabel: trackerPage.currentPhaseLabel
         subtitleText: trackerPage.currentSubtitleText
         subjectName: trackerPage.currentSubjectText
+        progress: trackerPage.currentProgress
+        isCountdownMode: trackerPage.isCountdownMode
+        isTimeUp: trackerPage.isTimeUp
         onStartRequested: sessionBridge.startSession(trackerPage.currentSubjectText)
         onDistractionRequested: trackerPage.openDistractionDialog()
         onFinishRequested: trackerPage.triggerFinish()

@@ -29,6 +29,7 @@ Window {
     signal maximizeRequested()
     signal startRequested()
     signal finishRequested()
+    signal distractionRequested()
 
     Rectangle {
         anchors.fill: parent
@@ -154,13 +155,25 @@ Window {
                     }
                 }
 
+                // Odak Bozuldu Butonu
+                FTButton {
+                    Layout.preferredWidth: 36
+                    Layout.preferredHeight: 36
+                    Layout.alignment: Qt.AlignVCenter
+                    icon: "lightning"
+                    variant: "danger"
+                    visible: sessionBridge.isActive
+                    toolTipText: "Odak Bozuldu"
+                    onClicked: miniRoot.distractionRequested()
+                }
+
                 // Bitir Butonu
                 FTButton {
                     Layout.preferredWidth: 36
                     Layout.preferredHeight: 36
                     Layout.alignment: Qt.AlignVCenter
                     icon: "stop"
-                    variant: "danger"
+                    variant: "ghost"
                     visible: sessionBridge.isActive
                     toolTipText: "Bitir"
                     onClicked: miniRoot.finishRequested()
