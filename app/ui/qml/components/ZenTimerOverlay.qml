@@ -11,6 +11,12 @@ Rectangle {
     property string phaseLabel: "ODAK"
     property string subtitleText: ""
     property string subjectName: "Genel"
+    property real progress: 0.0
+    property bool isCountdownMode: true
+    property bool isTimeUp: false
+
+    readonly property bool isRingStyle: timerSettings && timerSettings.timerStyle === "ring"
+    readonly property bool isBreakPhase: sessionBridge && sessionBridge.isPomodoroMode && (sessionBridge.pomodoroState === "SHORT_BREAK" || sessionBridge.pomodoroState === "LONG_BREAK")
 
     signal startRequested()
     signal distractionRequested()
@@ -90,7 +96,7 @@ Rectangle {
         }
     }
 
-    // Merkez: Dev Fliqlo Flip Clock
+    // Merkez: Seçili saat stili (Fliqlo Flip Clock veya Dairesel Halka)
     FlipClockView {
         anchors {
             left: parent.left
@@ -99,10 +105,30 @@ Rectangle {
             bottom: zenControls.top
             margins: 32
         }
-        visible: root.visible
-        timeText: root.visible ? root.timeText : "00:00"
+        visible: root.visible && !root.isRingStyle
+        timeText: visible ? root.timeText : "00:00"
         phaseLabel: root.phaseLabel
         subtitleText: root.subtitleText
+        isZenMode: true
+    }
+
+    RingClockView {
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: zenTopBar.bottom
+            bottom: zenControls.top
+            margins: 24
+        }
+        visible: root.visible && root.isRingStyle
+        timeText: visible ? root.timeText : "00:00"
+        phaseLabel: root.phaseLabel
+        subtitleText: root.subtitleText
+        progress: root.progress
+        isCountdownMode: root.isCountdownMode
+        isBreakPhase: root.isBreakPhase
+        isTimeUp: root.isTimeUp
+        showCheckIcon: root.isTimeUp
         isZenMode: true
     }
 

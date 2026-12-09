@@ -15,6 +15,8 @@ Popup {
     focus: true
     Overlay.modal: Rectangle { color: Theme.overlayDim }
 
+    readonly property bool isRingStyle: timerSettings && timerSettings.timerStyle === "ring"
+
     enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 180 } }
     exit:  Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 140 } }
 
@@ -80,7 +82,7 @@ Popup {
                 width: parent.width
                 height: 108
                 radius: 12
-                color: (!timerSettings || timerSettings.timerStyle === "flip") ? (timerSettings ? timerSettings.backdropColor : "#0b0c0e") : Theme.surface2
+                color: timerSettings ? timerSettings.backdropColor : "#0b0c0e"
                 border.color: Theme.border
                 border.width: 1
                 clip: true
@@ -88,7 +90,7 @@ Popup {
                 Row {
                     anchors.centerIn: parent
                     spacing: 10
-                    visible: !timerSettings || timerSettings.timerStyle === "flip"
+                    visible: !root.isRingStyle
                     FlipDigitCard {
                         value: "25"
                         subLabel: "ODAK"
@@ -107,7 +109,7 @@ Popup {
                     anchors.centerIn: parent
                     width: 84
                     height: 84
-                    visible: timerSettings && timerSettings.timerStyle === "ring"
+                    visible: root.isRingStyle
                     onVisibleChanged: if (visible) ringPreviewCanvas.requestPaint()
 
                     Canvas {
@@ -119,17 +121,19 @@ Popup {
                             var cx = width / 2
                             var cy = height / 2
                             var r = 34
+                            var trackColor = timerSettings ? timerSettings.ringTrackColor : Theme.surface3
+                            var ringColor = timerSettings ? timerSettings.ringColor : Theme.primary
                             ctx.beginPath()
                             ctx.arc(cx, cy, r, 0, Math.PI * 2)
-                            ctx.strokeStyle = Theme.surface3
+                            ctx.strokeStyle = trackColor
                             ctx.lineWidth = 7
                             ctx.stroke()
 
                             ctx.beginPath()
                             ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 1.25)
                             var grad = ctx.createLinearGradient(0, 0, width, height)
-                            grad.addColorStop(0, Theme.primary)
-                            grad.addColorStop(1, Theme.infoAlt)
+                            grad.addColorStop(0, ringColor)
+                            grad.addColorStop(1, Qt.lighter(ringColor, 1.18))
                             ctx.strokeStyle = grad
                             ctx.lineWidth = 7
                             ctx.lineCap = "round"
@@ -139,16 +143,21 @@ Popup {
 
                     Connections {
                         target: Theme
-                        function onThemeChanged() { ringPreviewCanvas.requestPaint() }
+                        function onThemeChanged() { if (ringPreview.visible) ringPreviewCanvas.requestPaint() }
+                    }
+
+                    Connections {
+                        target: timerSettings
+                        function onTimerSettingsChanged() { if (ringPreview.visible) ringPreviewCanvas.requestPaint() }
                     }
 
                     Text {
                         anchors.centerIn: parent
                         text: "25:00"
-                        color: Theme.primary
+                        color: timerSettings ? timerSettings.digitColor : Theme.primary
                         font.pixelSize: 15
                         font.weight: Font.Bold
-                        font.family: "Consolas"
+                        font.family: timerSettings ? timerSettings.fontFamily : "Consolas"
                     }
                 }
             }
@@ -215,10 +224,11 @@ Popup {
                 }
             }
 
-            // ── Kart Rengi ─────────────────────────────────────────
+            // ── Kart Rengi (Flip Modu) ──────────────────────────────
             Column {
                 width: parent.width
                 spacing: 8
+                visible: !root.isRingStyle
 
                 Text { text: "Kart Rengi"; color: Theme.textSecondary; font.pixelSize: 12; font.weight: Font.Medium }
 
@@ -241,6 +251,72 @@ Popup {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: if (timerSettings) timerSettings.setCardColor(modelData)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── Halka Rengi (Daire Modu) ────────────────────────────
+            Column {
+                width: parent.width
+                spacing: 8
+                visible: root.isRingStyle
+
+                Text { text: "Halka Rengi"; color: Theme.textSecondary; font.pixelSize: 12; font.weight: Font.Medium }
+
+                Flow {
+                    width: parent.width
+                    spacing: 10
+                    Repeater {
+                        model: timerSettings ? timerSettings.ringColorOptions : []
+                        delegate: Rectangle {
+                            width: 30; height: 30; radius: 15
+                            color: modelData
+                            border.width: (timerSettings && timerSettings.ringColor.toLowerCase() === modelData.toLowerCase()) ? 2 : 1
+                            border.color: (timerSettings && timerSettings.ringColor.toLowerCase() === modelData.toLowerCase()) ? Theme.accent : Theme.border
+                            activeFocusOnTab: true
+                            Accessible.role: Accessible.Button
+                            Accessible.name: "Halka rengi " + modelData
+                            Keys.onReturnPressed: if (timerSettings) timerSettings.setRingColor(modelData)
+                            Keys.onSpacePressed:  if (timerSettings) timerSettings.setRingColor(modelData)
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: if (timerSettings) timerSettings.setRingColor(modelData)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── Halka Zemin Rengi (Daire Modu) ──────────────────────
+            Column {
+                width: parent.width
+                spacing: 8
+                visible: root.isRingStyle
+
+                Text { text: "Halka Zemin Rengi"; color: Theme.textSecondary; font.pixelSize: 12; font.weight: Font.Medium }
+
+                Flow {
+                    width: parent.width
+                    spacing: 10
+                    Repeater {
+                        model: timerSettings ? timerSettings.ringTrackColorOptions : []
+                        delegate: Rectangle {
+                            width: 30; height: 30; radius: 15
+                            color: modelData
+                            border.width: (timerSettings && timerSettings.ringTrackColor.toLowerCase() === modelData.toLowerCase()) ? 2 : 1
+                            border.color: (timerSettings && timerSettings.ringTrackColor.toLowerCase() === modelData.toLowerCase()) ? Theme.accent : Theme.border
+                            activeFocusOnTab: true
+                            Accessible.role: Accessible.Button
+                            Accessible.name: "Halka zemin rengi " + modelData
+                            Keys.onReturnPressed: if (timerSettings) timerSettings.setRingTrackColor(modelData)
+                            Keys.onSpacePressed:  if (timerSettings) timerSettings.setRingTrackColor(modelData)
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: if (timerSettings) timerSettings.setRingTrackColor(modelData)
                             }
                         }
                     }
@@ -311,10 +387,11 @@ Popup {
                 }
             }
 
-            // ── Cam Efekti & Kart Saydamlığı ───────────────────────
+            // ── Cam Efekti & Kart Saydamlığı (Flip Modu) ───────────
             RowLayout {
                 width: parent.width
                 spacing: 10
+                visible: !root.isRingStyle
 
                 Text {
                     text: "Cam Yansıma Efekti"
@@ -353,6 +430,7 @@ Popup {
             Column {
                 width: parent.width
                 spacing: 8
+                visible: !root.isRingStyle
 
                 Text {
                     text: "Kart Saydamlığı: %" + Math.round((timerSettings ? timerSettings.cardOpacity : 1.0) * 100)

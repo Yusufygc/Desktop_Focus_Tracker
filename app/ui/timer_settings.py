@@ -25,6 +25,8 @@ _PRESETS = [
         "cardColor": "#16171b",
         "digitColor": "#e5e5e7",
         "backdropColor": "#0b0c0e",
+        "ringColor": "#3b82f6",
+        "ringTrackColor": "#1f232b",
         "cardOpacity": 1.0,
         "glassEffect": False,
     },
@@ -34,6 +36,8 @@ _PRESETS = [
         "cardColor": "#1f2430",
         "digitColor": "#f8fafc",
         "backdropColor": "#0d0e11",
+        "ringColor": "#60a5fa",
+        "ringTrackColor": "#1f2430",
         "cardOpacity": 0.72,
         "glassEffect": True,
     },
@@ -43,6 +47,8 @@ _PRESETS = [
         "cardColor": "#f1efe9",
         "digitColor": "#1c1917",
         "backdropColor": "#e7e5df",
+        "ringColor": "#2563eb",
+        "ringTrackColor": "#d6d3cb",
         "cardOpacity": 1.0,
         "glassEffect": False,
     },
@@ -52,6 +58,8 @@ _PRESETS = [
         "cardColor": "#0c1f1a",
         "digitColor": "#6ee7b7",
         "backdropColor": "#071310",
+        "ringColor": "#10b981",
+        "ringTrackColor": "#0c2b22",
         "cardOpacity": 0.90,
         "glassEffect": True,
     },
@@ -61,6 +69,8 @@ _PRESETS = [
         "cardColor": "#131c2e",
         "digitColor": "#fbbf24",
         "backdropColor": "#0b101b",
+        "ringColor": "#f59e0b",
+        "ringTrackColor": "#1b263b",
         "cardOpacity": 0.92,
         "glassEffect": True,
     },
@@ -83,6 +93,16 @@ _BACKDROP_COLOR_OPTIONS = [
     "#18141c", "#1c1917", "#e7e5df", "#f1f5f9",
 ]
 
+_RING_COLOR_OPTIONS = [
+    "#3b82f6", "#60a5fa", "#10b981", "#f59e0b",
+    "#f43f5e", "#8b5cf6", "#06b6d4", "#e5e5e7",
+]
+
+_RING_TRACK_COLOR_OPTIONS = [
+    "#1f232b", "#1f2430", "#0c2b22", "#1b263b",
+    "#27272a", "#2b1d28", "#d6d3cb", "#cbd5e1",
+]
+
 _VALID_STYLES = ("flip", "ring", "minimal")
 
 
@@ -102,6 +122,8 @@ class TimerSettings(QObject):
         self._card_color = self._settings.value(f"{_PREFIX}cardColor", "#16171b", type=str) or "#16171b"
         self._digit_color = self._settings.value(f"{_PREFIX}digitColor", "#e5e5e7", type=str) or "#e5e5e7"
         self._backdrop_color = self._settings.value(f"{_PREFIX}backdropColor", "#0b0c0e", type=str) or "#0b0c0e"
+        self._ring_color = self._settings.value(f"{_PREFIX}ringColor", "#3b82f6", type=str) or "#3b82f6"
+        self._ring_track_color = self._settings.value(f"{_PREFIX}ringTrackColor", "#1f232b", type=str) or "#1f232b"
 
         raw_opacity = self._settings.value(f"{_PREFIX}cardOpacity", 1.0, type=float)
         self._card_opacity = round(max(0.40, min(1.00, float(raw_opacity))), 2)
@@ -138,6 +160,14 @@ class TimerSettings(QObject):
     def backdropColorOptions(self):
         return _BACKDROP_COLOR_OPTIONS
 
+    @Property("QVariantList", constant=True)
+    def ringColorOptions(self):
+        return _RING_COLOR_OPTIONS
+
+    @Property("QVariantList", constant=True)
+    def ringTrackColorOptions(self):
+        return _RING_TRACK_COLOR_OPTIONS
+
     # ── Faz 1: Aktif görünüm özellikleri ──────────────────────
     @Property(str, notify=timerSettingsChanged)
     def presetKey(self) -> str:
@@ -154,6 +184,14 @@ class TimerSettings(QObject):
     @Property(str, notify=timerSettingsChanged)
     def backdropColor(self) -> str:
         return self._backdrop_color
+
+    @Property(str, notify=timerSettingsChanged)
+    def ringColor(self) -> str:
+        return self._ring_color
+
+    @Property(str, notify=timerSettingsChanged)
+    def ringTrackColor(self) -> str:
+        return self._ring_track_color
 
     @Property(float, notify=timerSettingsChanged)
     def cardOpacity(self) -> float:
@@ -198,6 +236,8 @@ class TimerSettings(QObject):
         self._card_color = preset["cardColor"]
         self._digit_color = preset["digitColor"]
         self._backdrop_color = preset["backdropColor"]
+        self._ring_color = preset["ringColor"]
+        self._ring_track_color = preset["ringTrackColor"]
         self._card_opacity = preset["cardOpacity"]
         self._glass_effect = preset["glassEffect"]
 
@@ -206,6 +246,8 @@ class TimerSettings(QObject):
             ("cardColor", self._card_color),
             ("digitColor", self._digit_color),
             ("backdropColor", self._backdrop_color),
+            ("ringColor", self._ring_color),
+            ("ringTrackColor", self._ring_track_color),
             ("cardOpacity", self._card_opacity),
             ("glassEffect", self._glass_effect),
         ):
@@ -239,6 +281,24 @@ class TimerSettings(QObject):
         self._preset_key = "custom"
         self._settings.setValue(f"{_PREFIX}presetKey", "custom")
         self._save_and_emit("backdropColor", color)
+
+    @Slot(str)
+    def setRingColor(self, color: str):
+        if not color or color == self._ring_color:
+            return
+        self._ring_color = color
+        self._preset_key = "custom"
+        self._settings.setValue(f"{_PREFIX}presetKey", "custom")
+        self._save_and_emit("ringColor", color)
+
+    @Slot(str)
+    def setRingTrackColor(self, color: str):
+        if not color or color == self._ring_track_color:
+            return
+        self._ring_track_color = color
+        self._preset_key = "custom"
+        self._settings.setValue(f"{_PREFIX}presetKey", "custom")
+        self._save_and_emit("ringTrackColor", color)
 
     @Slot(float)
     def setCardOpacity(self, opacity: float):

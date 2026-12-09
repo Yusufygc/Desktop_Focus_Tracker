@@ -10,6 +10,8 @@ GlassCard {
     property int elapsed: 0
     readonly property int plannedMinutes: sessionBridge ? sessionBridge.plannedMinutes : 25
     readonly property bool isCountdownMode: (sessionBridge && sessionBridge.isPomodoroMode) || timerCard.plannedMinutes > 0
+    readonly property bool isBreakPhase: sessionBridge && sessionBridge.isPomodoroMode && (sessionBridge.pomodoroState === "SHORT_BREAK" || sessionBridge.pomodoroState === "LONG_BREAK")
+    readonly property bool isTimeUp: !sessionBridge.isPomodoroMode && timerCard.plannedMinutes > 0 && sessionBridge.isActive && timerCard.elapsed >= timerCard.plannedMinutes * 60
     property bool addPresetMode: false
     property var presets: []
     property string displayTime: "00:00:00"
@@ -66,7 +68,7 @@ GlassCard {
     // Ark ilerlemesi saniyede bir güncellenir; gizli (flip) modda sürekli
     // repaint tetiklememek için yumuşatma animasyonu kullanılmaz.
     property real animatedProgress: 0
-    onAnimatedProgressChanged: if (arc.visible) arc.requestPaint()
+    onAnimatedProgressChanged: ringView.requestRepaint()
 
     function _formatClock(totalSec) {
         var s = Math.max(0, Math.floor(totalSec))
@@ -109,14 +111,14 @@ GlassCard {
         if (!sessionBridge.isPomodoroMode) {
             displayTime = timeStr
         }
-        elapsed++
+        elapsed = sessionBridge ? sessionBridge.elapsedSec : (elapsed + 1)
         animatedProgress = _computeRawProgress()
-        if (arc.visible) arc.requestPaint()
+        ringView.requestRepaint()
     }
 
     function refreshProgress() {
         animatedProgress = _computeRawProgress()
-        if (arc.visible) arc.requestPaint()
+        ringView.requestRepaint()
     }
 
     function reset() {
@@ -126,15 +128,10 @@ GlassCard {
         elapsed          = 0
         addPresetMode    = false
         animatedProgress = 0
-        if (arc.visible) arc.requestPaint()
+        ringView.requestRepaint()
     }
 
     Component.onCompleted: loadPresets()
-
-    Connections {
-        target: Theme
-        function onThemeChanged() { if (arc.visible) arc.requestPaint() }
-    }
 
     Connections {
         target: sessionBridge
@@ -337,7 +334,7 @@ GlassCard {
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     sessionBridge.setPlannedMinutes(modelData.minutes)
-                                    if (arc.visible) arc.requestPaint()
+                                    ringView.requestRepaint()
                                     durationCombo.popup.close()
                                 }
                             }
@@ -375,7 +372,7 @@ GlassCard {
                                                 sessionBridge.setPlannedMinutes(25)
                                             timerBridge.deleteTimerPreset(modelData.id)
                                             timerCard.loadPresets()
-                                            if (arc.visible) arc.requestPaint()
+                                            ringView.requestRepaint()
                                         }
                                     }
                                 }
@@ -508,141 +505,28 @@ GlassCard {
                 isZenMode: false
             }
 
-            Item {
-                id: dialWrapper
+            RingClockView {
+                id: ringView
+                anchors.fill: parent
                 visible: timerSettings && timerSettings.timerStyle === "ring"
-                anchors.centerIn: parent
-                width: 240
-                height: 240
-                readonly property real maxDim: Math.min(dialArea.width - 16, dialArea.height - 8)
-                scale: maxDim > 0 ? Math.max(0.65, Math.min(1.35, maxDim / 240)) : 1.0
-                Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-
-                Canvas {
-                    id: arc
-                    anchors.fill: parent
-                    visible: dialWrapper.visible
-                    onVisibleChanged: if (visible) requestPaint()
-
-                    onPaint: {
-                        var ctx = getContext("2d")
-                        ctx.clearRect(0, 0, width, height)
-
-                        if (sessionBridge.isPomodoroMode || timerCard.plannedMinutes > 0) {
-                            var state = sessionBridge.pomodoroState
-                            var progress = timerCard.animatedProgress
-                            var startA   = -Math.PI / 2
-
-                            ctx.beginPath()
-                            ctx.arc(120, 120, 90, 0, Math.PI * 2)
-                            ctx.strokeStyle = Theme.surface3
-                            ctx.lineWidth = 16
-                            ctx.stroke()
-
-                            if (progress > 0) {
-                                ctx.beginPath()
-                                ctx.arc(120, 120, 90, startA, startA + 2 * Math.PI * progress)
-                                var grad = ctx.createLinearGradient(0, 0, width, height)
-                                if (sessionBridge.isPomodoroMode && (state === "SHORT_BREAK" || state === "LONG_BREAK")) {
-                                    grad.addColorStop(0, Theme.success)
-                                    grad.addColorStop(1, Theme.info)
-                                } else {
-                                    grad.addColorStop(0, Theme.primary)
-                                    grad.addColorStop(1, Theme.infoAlt)
-                                }
-                                ctx.strokeStyle = grad
-                                ctx.lineWidth   = 16
-                                ctx.lineCap     = "round"
-                                ctx.stroke()
-                            }
-                        } else {
-                            ctx.beginPath()
-                            ctx.arc(120, 120, 90, 0, Math.PI * 2)
-                            ctx.strokeStyle  = Theme.primary
-                            ctx.lineWidth    = 56
-                            ctx.globalAlpha  = 0.22
-                            ctx.stroke()
-                        }
+                timeText: visible ? timerCard.currentClockText : "00:00"
+                phaseLabel: {
+                    if (sessionBridge && sessionBridge.isPomodoroMode) {
+                        if (!sessionBridge.isActive) return "POMODORO"
+                        var st = sessionBridge.pomodoroState
+                        if (st === "SHORT_BREAK" || st === "LONG_BREAK") return "M O L A"
+                        return "O D A K"
                     }
+                    if (timerCard.plannedMinutes > 0) return "H E D E F"
+                    return Strings.timerLabel
                 }
-
-                ColumnLayout {
-                    anchors.centerIn: parent
-                    spacing: 2
-
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: {
-                            if (sessionBridge && sessionBridge.isPomodoroMode) {
-                                if (!sessionBridge.isActive) return "POMODORO"
-                                var st = sessionBridge.pomodoroState
-                                if (st === "SHORT_BREAK" || st === "LONG_BREAK") return "M O L A"
-                                return "O D A K"
-                            }
-                            if (timerCard.plannedMinutes > 0) return "H E D E F"
-                            return Strings.timerLabel
-                        }
-                        color: Theme.textDimmed; font.pixelSize: 12; font.letterSpacing: 3
-                    }
-
-                    Text {
-                        id: timerLabel
-                        Layout.alignment: Qt.AlignHCenter
-                        text: {
-                            if (sessionBridge && sessionBridge.isPomodoroMode) {
-                                if (!sessionBridge.isActive) {
-                                    return timerCard._formatClock(sessionBridge.pomodoroFocusMinutes * 60)
-                                }
-                                var target = sessionBridge.pomodoroTarget
-                                var rem = 0
-                                if (sessionBridge.pomodoroState === "FOCUS") {
-                                    rem = target - (timerCard.elapsed % target)
-                                } else if (sessionBridge.pomodoroState === "SHORT_BREAK" || sessionBridge.pomodoroState === "LONG_BREAK") {
-                                    rem = target - sessionBridge.pomodoroBreakElapsed
-                                }
-                                return timerCard._formatClock(Math.max(0, rem))
-                            } else if (timerCard.plannedMinutes > 0) {
-                                var totalSec = timerCard.plannedMinutes * 60
-                                var remainSec = sessionBridge.isActive ? Math.max(0, totalSec - timerCard.elapsed) : totalSec
-                                return timerCard._formatClock(remainSec)
-                            } else {
-                                return timerCard.displayTime
-                            }
-                        }
-                        color: (sessionBridge && sessionBridge.isPomodoroMode && (sessionBridge.pomodoroState === "SHORT_BREAK" || sessionBridge.pomodoroState === "LONG_BREAK")) ? Theme.success :
-                               ((!sessionBridge.isPomodoroMode && timerCard.plannedMinutes > 0 && sessionBridge.isActive && timerCard.elapsed >= timerCard.plannedMinutes * 60)
-                               ? Theme.dangerMuted : Theme.primary)
-                        font.pixelSize: timerLabel.text.length > 5 ? 34 : 44
-                        font.weight: Font.Bold; font.family: "Consolas"
-                    }
-
-                    RowLayout {
-                        Layout.alignment: Qt.AlignHCenter
-                        visible: sessionBridge.isPomodoroMode || timerCard.plannedMinutes > 0
-                        spacing: 4
-
-                        readonly property int rem: timerCard.plannedMinutes * 60 - timerCard.elapsed
-
-                        AppIcon {
-                            name: "check"; size: 12; color: Theme.textMuted
-                            visible: !sessionBridge.isPomodoroMode && timerCard.plannedMinutes > 0 && sessionBridge.isActive && parent.rem <= 0
-                        }
-
-                        Text {
-                            color: Theme.textMuted; font.pixelSize: 12
-                            text: {
-                                if (sessionBridge.isPomodoroMode) {
-                                    return "Odak " + sessionBridge.pomodoroFocusMinutes + "dk · Mola " + sessionBridge.pomodoroShortBreakMinutes + "dk"
-                                }
-                                if (!sessionBridge.isActive) {
-                                    return "Hedef: " + timerCard.plannedMinutes + " dk"
-                                }
-                                if (parent.rem <= 0) return Strings.timerTimeUp
-                                return "Geçen: " + timerCard._formatClock(timerCard.elapsed)
-                            }
-                        }
-                    }
-                }
+                subtitleText: timerCard.currentSubtitleText
+                progress: timerCard.animatedProgress
+                isCountdownMode: timerCard.isCountdownMode
+                isBreakPhase: timerCard.isBreakPhase
+                isTimeUp: timerCard.isTimeUp
+                showCheckIcon: timerCard.isTimeUp
+                isZenMode: false
             }
         }
     }

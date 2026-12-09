@@ -12,6 +12,9 @@ Item {
     readonly property string currentClockText: timerCard.currentClockText
     readonly property string currentPhaseLabel: timerCard.currentPhaseLabel
     readonly property string currentSubtitleText: timerCard.currentSubtitleText
+    readonly property real currentProgress: timerCard.animatedProgress
+    readonly property bool isCountdownMode: timerCard.isCountdownMode
+    readonly property bool isTimeUp: timerCard.isTimeUp
     readonly property bool isNarrow: root.width < 760
     readonly property int pageMargin: root.height < 650 ? 16 : 20
     readonly property int rowGap: root.height < 650 ? 8 : 12

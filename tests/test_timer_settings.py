@@ -24,6 +24,8 @@ class TestTimerSettings(unittest.TestCase):
         self.assertEqual(self.ts.cardColor, "#16171b")
         self.assertEqual(self.ts.digitColor, "#e5e5e7")
         self.assertEqual(self.ts.backdropColor, "#0b0c0e")
+        self.assertEqual(self.ts.ringColor, "#3b82f6")
+        self.assertEqual(self.ts.ringTrackColor, "#1f232b")
         self.assertEqual(self.ts.cardOpacity, 1.0)
         self.assertFalse(self.ts.glassEffect)
         self.assertEqual(self.ts.timerStyle, "flip")
@@ -39,6 +41,8 @@ class TestTimerSettings(unittest.TestCase):
         self.ts.applyPreset("obsidian_glass")
         self.assertEqual(len(signals), 1)
         self.assertEqual(self.ts.presetKey, "obsidian_glass")
+        self.assertEqual(self.ts.ringColor, "#60a5fa")
+        self.assertEqual(self.ts.ringTrackColor, "#1f2430")
         self.assertEqual(self.ts.cardOpacity, 0.72)
         self.assertTrue(self.ts.glassEffect)
 
@@ -46,6 +50,8 @@ class TestTimerSettings(unittest.TestCase):
         reloaded = TimerSettings(settings_path=self._path)
         self.assertEqual(reloaded.presetKey, "obsidian_glass")
         self.assertEqual(reloaded.cardColor, "#1f2430")
+        self.assertEqual(reloaded.ringColor, "#60a5fa")
+        self.assertEqual(reloaded.ringTrackColor, "#1f2430")
         self.assertEqual(reloaded.cardOpacity, 0.72)
         self.assertTrue(reloaded.glassEffect)
 
@@ -53,6 +59,8 @@ class TestTimerSettings(unittest.TestCase):
         self.ts.setCardColor("#112233")
         self.ts.setDigitColor("#aabbcc")
         self.ts.setBackdropColor("#050607")
+        self.ts.setRingColor("#10b981")
+        self.ts.setRingTrackColor("#0c2b22")
         self.ts.setCardOpacity(0.10)  # clamp -> 0.40
         self.ts.setGlassEffect(True)
 
@@ -60,6 +68,8 @@ class TestTimerSettings(unittest.TestCase):
         self.assertEqual(self.ts.cardColor, "#112233")
         self.assertEqual(self.ts.digitColor, "#aabbcc")
         self.assertEqual(self.ts.backdropColor, "#050607")
+        self.assertEqual(self.ts.ringColor, "#10b981")
+        self.assertEqual(self.ts.ringTrackColor, "#0c2b22")
         self.assertEqual(self.ts.cardOpacity, 0.40)
         self.assertTrue(self.ts.glassEffect)
 
@@ -79,6 +89,8 @@ class TestTimerSettings(unittest.TestCase):
         self.ts.resetToDefault()
         self.assertEqual(self.ts.presetKey, "fliqlo_classic")
         self.assertEqual(self.ts.timerStyle, "flip")
+        self.assertEqual(self.ts.ringColor, "#3b82f6")
+        self.assertEqual(self.ts.ringTrackColor, "#1f232b")
         self.assertEqual(self.ts.cornerRadius, 14)
         self.assertTrue(self.ts.showHinge)
 
