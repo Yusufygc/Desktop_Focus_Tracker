@@ -1,5 +1,16 @@
 # Wiki Log
 
+## [2026-12-09] FEAT & FIX | Daire Sayacı Zen/Renk Özelleştirme, Mini Mod Odak Bozulması ve Duraklatılmış Seans + Tek Örnek Düzeltmesi
+- **Duraklatılmış Oturum, Saniye Fazlalığı & Çoklu Örnek Hatası (`models.py`, `session_repo.py`, `session_service.py`, `session_bridge.py`, `single_instance.py`, `main.py`, `AppTrayIcon.qml`, `TimerCard.qml`):**
+  - `SessionService.finish()`: Duraklatılmış haldeyken sonlandırılan seanslarda `ended_at` artık `last_paused_at` olarak sabitlenir ve `last_paused_at = NULL` temizlenir; `Session.duration_seconds` ise `ended_at` dolu olsa bile kapanmamış `last_paused_at` farkını düşerek eski kayıtları da korur.
+  - **25 dk hedefli seanslarda +8..15 sn fazlalık düzeltmesi:** `SessionService.resume()` kesirli duraklatma saniyelerini (`_pause_remainder_sec`) biriktirerek kırpma sızıntısını önler; `SessionBridge` `250 ms` `PreciseTimer` ile gerçek `Session.duration_seconds` duvar saatini izler, hedef dolduğunda `pause(at=exact_target)` ile tam hedef süresinde sabitler ve `TimerCard` sayacını `sessionBridge.elapsedSec` ile senkronize tutar.
+  - `SingleInstanceGuard` (`QLocalServer`/`QLocalSocket`): İkinci kez `.exe` açıldığında DB'ye/yarım seans temizliğine dokunmadan mevcut pencereyi (`bringToFront()`) öne getirip çıkar. `AppTrayIcon` "Çıkış" doğrudan `Qt.quit()` yerine `Main.qml:requestQuit()` üzerinden aktif seans onayını tetikler.
+- **Daire Sayacı Tam Ekran (Zen) & Renk Özelleştirme (`timer_settings.py`, `RingClockView.qml`, `TimerCard.qml`, `ZenTimerOverlay.qml`, `TimerCustomizeDialog.qml`):**
+  - `TimerSettings`'e `ringColor` ve `ringTrackColor` özellikleri + 5 hazır tema uyumu eklendi; ortak `RingClockView.qml` ile hem kart hem `ZenTimerOverlay` aynı daire saatini ve canlı özelleştirme renklerini kullanır hale getirildi.
+- **Mini Mod Odak Bozulması (`config.py`, `MiniWindow.qml`, `DistractionForm.qml`, `DistractionDialog.qml`, `MiniDistractionWindow.qml`, `Main.qml`):**
+  - `MINI_WINDOW_WIDTH` `360 → 400` yapıldı; `MiniWindow` içine aktif seansta görünen `Odak Bozuldu` (`lightning`) butonu ve ana pencereyi açmadan yanında beliren `MiniDistractionWindow` eklendi. Form mantığı ortak `DistractionForm.qml` üzerinden paylaşılıyor.
+- **Doğrulama:** Tüm `pytest` testleri ve headless `offscreen` QML yükleme duman testi çalıştırıldı. Detay: [[qml-ui]].
+
 ## [2026-11-27] PERF | Seans Sırasında Sürekli Çizim, 3D Ada Kare Hızı, Test Günlüğü Yalıtımı ve `build_verify` Dayanıklılığı
 - **Takip Sayfası Sürekli Çizim Düzeltmesi (`TimerCard.qml`, `TrackerPage.qml`, `FlipDigitCard.qml`, `ZenTimerOverlay.qml`):**
   - `TimerCard.qml`: Gizli halka `Canvas` üzerinde her saniye 900 ms boyunca (odak dışındayken bile) 165–180 FPS çizime yol açan `Behavior on animatedProgress` kaldırıldı; `arc.requestPaint()` çağrıları `arc.visible` kontrolü altına alındı ve gizli `FlipClockView` zaman bağlaması durduruldu.
