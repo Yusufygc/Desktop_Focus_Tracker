@@ -4,8 +4,9 @@ CRUD işlemleri (kategori, konu, timer preset) ayrı bridge'lere delegated.
 """
 
 import os
+from datetime import datetime, timedelta
 
-from PySide6.QtCore import QObject, Property, Signal, Slot, QTimer, QSettings
+from PySide6.QtCore import QObject, Property, Signal, Slot, QTimer, QSettings, Qt
 from PySide6.QtQml import QmlElement
 
 from config import BASE_DIR
@@ -13,6 +14,7 @@ from app.services.session_service import SessionService
 from app.services.distraction_service import DistractionService
 from app.services.analytics_service import AnalyticsService
 from app.core.logger import logger
+from app.core.models.models import Session
 from app.core.strings import Errors
 
 QML_IMPORT_NAME = "FocusTracker.Bridge"
@@ -65,12 +67,14 @@ class SessionBridge(QObject):
         self._pomodoro_state = "IDLE"  # IDLE, FOCUS, SHORT_BREAK, LONG_BREAK
         self._pomodoro_cycles = 0
         self._pomodoro_break_elapsed = 0
+        self._pomodoro_break_started_at = None
 
         self._focus_duration = self._focus_minutes * 60
         self._short_break = self._short_break_minutes * 60
         self._long_break = self._long_break_minutes * 60
 
         self._timer = QTimer(self)
+        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._timer.timeout.connect(self._tick)
         logger.debug("SessionBridge başlatıldı (seans + timer + distraction).")
 
@@ -199,6 +203,7 @@ class SessionBridge(QObject):
         logger.info(f"Yeni Seans Başlatıldı: {sub}")
         self._session_svc.start(sub)
         self._elapsed = 0
+        self._pomodoro_break_started_at = None
         if self._is_pomodoro_mode:
             self._pomodoro_state = "FOCUS"
             self._pomodoro_cycles = 0
@@ -207,7 +212,7 @@ class SessionBridge(QObject):
         else:
             self._pomodoro_state = "IDLE"
             self.pomodoroStateChanged.emit(self._pomodoro_state)
-        self._timer.start(1000)
+        self._timer.start(250)
         self.isActiveChanged.emit()
         self.isPausedChanged.emit()
         self.sessionStarted.emit()
@@ -251,9 +256,9 @@ class SessionBridge(QObject):
         session = self._session_svc.active_session
         distractions = self._distraction_svc.get_for_session(session.id)
 
-        stats = self._analytics.session_stats(session, distractions)
-
-        self._session_svc.finish(notes=notes)
+        finished = self._session_svc.finish(notes=notes)
+        stats_session = finished if isinstance(finished, Session) else session
+        stats = self._analytics.session_stats(stats_session, distractions)
         self._pomodoro_state = "IDLE"
         self.pomodoroStateChanged.emit(self._pomodoro_state)
         self.isActiveChanged.emit()
@@ -281,59 +286,91 @@ class SessionBridge(QObject):
         # Mola sayacı (seans duraklatılmışken)
         if self._session_svc.has_active and self._session_svc.active_session.is_paused:
             if self._is_pomodoro_mode and self._pomodoro_state in ["SHORT_BREAK", "LONG_BREAK"]:
-                self._pomodoro_break_elapsed += 1
-                self.pomodoroStateChanged.emit(self._pomodoro_state)
-                
+                if self._pomodoro_break_started_at is not None:
+                    break_elapsed = max(0, int((datetime.now() - self._pomodoro_break_started_at).total_seconds()))
+                else:
+                    break_elapsed = self._pomodoro_break_elapsed + 1
+                if break_elapsed != self._pomodoro_break_elapsed:
+                    self._pomodoro_break_elapsed = break_elapsed
+                    self.pomodoroStateChanged.emit(self._pomodoro_state)
+
                 target = self._long_break if self._pomodoro_state == "LONG_BREAK" else self._short_break
                 if self._pomodoro_break_elapsed >= target:
                     self._timer.stop()
                     self.pomodoroBreakEnded.emit()
             return
 
-        self._elapsed += 1
+        session = self._session_svc.active_session
+        new_elapsed = session.duration_seconds if isinstance(session, Session) else (self._elapsed + 1)
+
+        # Forest geri sayım hedef tamamlama kontrolü
+        if not self._is_pomodoro_mode and self._planned_minutes > 0:
+            target_sec = self._planned_minutes * 60
+            if new_elapsed >= target_sec:
+                if self._elapsed != target_sec:
+                    self._elapsed = target_sec
+                    h, rem = divmod(self._elapsed, 3600)
+                    m, s   = divmod(rem, 60)
+                    self.timerTick.emit(f"{h:02d}:{m:02d}:{s:02d}")
+                if isinstance(session, Session):
+                    exact_pause_at = min(
+                        datetime.now(),
+                        session.started_at + timedelta(seconds=session.total_paused_sec + target_sec),
+                    )
+                    self._pause_session_at(exact_pause_at)
+                else:
+                    self.pauseSession()
+                self.targetCompleted.emit()
+                return
+
+        if new_elapsed == self._elapsed:
+            return
+
+        self._elapsed = new_elapsed
         h, rem = divmod(self._elapsed, 3600)
         m, s   = divmod(rem, 60)
         self.timerTick.emit(f"{h:02d}:{m:02d}:{s:02d}")
 
-        # Forest geri sayım hedef tamamlama kontrolü
-        if not self._is_pomodoro_mode and self._planned_minutes > 0:
-            if self._elapsed == self._planned_minutes * 60:
-                self.pauseSession()
-                self.targetCompleted.emit()
-                return
-
         # Pomodoro odak döngüsü kontrolü
         if self._is_pomodoro_mode and self._pomodoro_state == "FOCUS":
-            # self._elapsed sürekli artar, her self._focus_duration geçişinde bir döngü biter
-            current_focus_elapsed = self._elapsed % self._focus_duration
-            if current_focus_elapsed == 0 and self._elapsed > 0:
+            next_cycle_target = (self._pomodoro_cycles + 1) * self._focus_duration
+            if self._elapsed >= next_cycle_target:
                 self._pomodoro_cycles += 1
-                self.pauseSession() # Bu timer'ı durdurur
-                
+                self.pauseSession()  # Bu timer'ı durdurur
+
                 if self._pomodoro_cycles % 4 == 0:
                     self._pomodoro_state = "LONG_BREAK"
                 else:
                     self._pomodoro_state = "SHORT_BREAK"
-                    
+
                 self._pomodoro_break_elapsed = 0
+                self._pomodoro_break_started_at = datetime.now()
                 self.pomodoroStateChanged.emit(self._pomodoro_state)
-                self._timer.start(1000) # Mola sayacı için tekrar başlat
-    @Slot()
-    def pauseSession(self):
+                self._timer.start(250)  # Mola sayacı için tekrar başlat
+
+    def _pause_session_at(self, at: datetime | None = None):
         if self._session_svc.has_active and not self._session_svc.active_session.is_paused:
-            self._session_svc.pause()
+            if at is not None:
+                self._session_svc.pause(at=at)
+            else:
+                self._session_svc.pause()
             self._timer.stop()
             self.sessionPaused.emit()
             self.isPausedChanged.emit()
 
     @Slot()
+    def pauseSession(self):
+        self._pause_session_at(None)
+
+    @Slot()
     def resumeSession(self):
         if self._session_svc.has_active and self._session_svc.active_session.is_paused:
             self._session_svc.resume()
+            self._pomodoro_break_started_at = None
             if self._is_pomodoro_mode and self._pomodoro_state in ["SHORT_BREAK", "LONG_BREAK"]:
                 self._pomodoro_state = "FOCUS"
                 self.pomodoroStateChanged.emit(self._pomodoro_state)
-            self._timer.start(1000)
+            self._timer.start(250)
             self.sessionResumed.emit()
             self.isPausedChanged.emit()
 

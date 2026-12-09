@@ -4,8 +4,10 @@ Repository katmanı mock'lanır; gerçek DB bağlantısı gerekmez.
 """
 
 import unittest
+from datetime import datetime, timedelta
 from unittest.mock import patch, MagicMock
 
+from app.core.models.models import Session
 from app.services.session_service import SessionService
 from app.core.exceptions import SessionError
 
@@ -81,10 +83,71 @@ class TestSessionServiceFinish(unittest.TestCase):
 
         svc.finish(notes="")
 
-        args, _ = self.mock_repo.update_end.call_args
+        args, kwargs = self.mock_repo.update_end.call_args
         session_id, ended_at, notes, total_distractions = args
         self.assertEqual(session_id, 3)
         self.assertEqual(total_distractions, 2)
+        self.assertEqual(kwargs.get("total_paused_sec"), 0)
+
+    def test_finish_while_paused_caps_ended_at_to_last_paused_at(self):
+        self.mock_repo.insert.return_value = 11
+        svc = SessionService(self.mock_repo)
+        session = svc.start("Matematik")
+        session.started_at = datetime(2026, 12, 9, 10, 0, 0)
+        paused_at = datetime(2026, 12, 9, 10, 20, 0)
+        svc.pause()
+        session.last_paused_at = paused_at
+
+        finished = svc.finish(notes="duraklatılmışken bitti")
+
+        self.assertEqual(finished.ended_at, paused_at)
+        self.assertIsNone(finished.last_paused_at)
+        self.assertEqual(finished.duration_seconds, 20 * 60)
+        _, kwargs = self.mock_repo.update_end.call_args
+        self.assertEqual(kwargs.get("total_paused_sec"), 0)
+
+    def test_session_duration_subtracts_unclosed_pause_even_when_ended_at_set(self):
+        started = datetime(2026, 12, 9, 9, 0, 0)
+        paused = started + timedelta(minutes=15)
+        ended = started + timedelta(hours=3)
+        legacy_broken = Session(
+            subject="Tarih",
+            started_at=started,
+            ended_at=ended,
+            last_paused_at=paused,
+            total_paused_sec=0,
+        )
+
+        self.assertEqual(legacy_broken.duration_seconds, 15 * 60)
+
+    def test_fractional_pauses_accumulate_without_truncation_drift(self):
+        self.mock_repo.insert.return_value = 12
+        svc = SessionService(self.mock_repo)
+        base = datetime(2026, 12, 9, 10, 0, 0)
+        session = svc.start("Programlama")
+        session.started_at = base
+
+        for i in range(10):
+            pause_at = base + timedelta(minutes=i * 2)
+            resume_at = pause_at + timedelta(seconds=12, milliseconds=900)
+            with patch("app.services.session_service.datetime") as mock_dt:
+                mock_dt.now.return_value = pause_at
+                svc.pause()
+            with patch("app.services.session_service.datetime") as mock_dt:
+                mock_dt.now.return_value = resume_at
+                svc.resume()
+
+        self.assertEqual(session.total_paused_sec, 129)
+
+    def test_pause_accepts_explicit_timestamp_for_exact_target_cap(self):
+        self.mock_repo.insert.return_value = 13
+        svc = SessionService(self.mock_repo)
+        session = svc.start("Fizik")
+        exact_at = datetime(2026, 12, 9, 10, 25, 0)
+
+        svc.pause(at=exact_at)
+
+        self.assertEqual(session.last_paused_at, exact_at)
 
 
 class TestSessionServiceDistractionCount(unittest.TestCase):

@@ -28,11 +28,24 @@ class SessionRepository(BaseRepository):
         self.db.conn.commit()
         return cur.lastrowid
 
-    def update_end(self, session_id: int, ended_at: datetime, notes: str, total_distractions: int) -> None:
-        self.db.conn.execute(
-            "UPDATE sessions SET ended_at=?, notes=?, total_distractions=? WHERE id=?",
-            (ended_at.isoformat(), notes, total_distractions, session_id),
-        )
+    def update_end(
+        self,
+        session_id: int,
+        ended_at: datetime,
+        notes: str,
+        total_distractions: int,
+        total_paused_sec: Optional[int] = None,
+    ) -> None:
+        if total_paused_sec is not None:
+            self.db.conn.execute(
+                "UPDATE sessions SET ended_at=?, notes=?, total_distractions=?, total_paused_sec=?, last_paused_at=NULL WHERE id=?",
+                (ended_at.isoformat(), notes, total_distractions, total_paused_sec, session_id),
+            )
+        else:
+            self.db.conn.execute(
+                "UPDATE sessions SET ended_at=?, notes=?, total_distractions=?, last_paused_at=NULL WHERE id=?",
+                (ended_at.isoformat(), notes, total_distractions, session_id),
+            )
         self.db.conn.commit()
 
     def update_info(self, session_id: int, subject: str, notes: str) -> None:
@@ -80,7 +93,7 @@ class SessionRepository(BaseRepository):
         seansları temizler. Seanslar last_paused_at veya started_at zamanında kapatılır,
         böylece kapalı geçen günler boyunca saatlerce sahte süre birikmez."""
         cur = self.db.conn.execute(
-            "UPDATE sessions SET ended_at = COALESCE(last_paused_at, started_at) WHERE ended_at IS NULL"
+            "UPDATE sessions SET ended_at = COALESCE(last_paused_at, started_at), last_paused_at = NULL WHERE ended_at IS NULL"
         )
         self.db.conn.commit()
         rowcount = getattr(cur, "rowcount", 0)

@@ -109,6 +109,18 @@ class TestSessionRepo(unittest.TestCase):
 
 
 
+    def test_update_end_with_total_paused_sec_clears_last_paused_at(self):
+        session_id = self.repo.insert(Session(subject="Matematik"))
+        paused_at = datetime(2026, 1, 1, 10, 15, 0)
+        self.repo.update_pause(session_id, 60, paused_at)
+
+        self.repo.update_end(session_id, paused_at, "bitti", 1, total_paused_sec=60)
+
+        session = self.repo.get_by_id(session_id)
+        self.assertEqual(session.ended_at, paused_at)
+        self.assertEqual(session.total_paused_sec, 60)
+        self.assertIsNone(session.last_paused_at)
+
     def test_close_orphaned_sessions_closes_unended(self):
         s1 = self.repo.insert(Session(subject="Yarim Kalan"))
         s2 = self.repo.insert(Session(subject="Duraklatilip Kalan"))
@@ -121,10 +133,12 @@ class TestSessionRepo(unittest.TestCase):
         session1 = self.repo.get_by_id(s1)
         self.assertIsNotNone(session1.ended_at)
         self.assertEqual(session1.ended_at, session1.started_at)
+        self.assertIsNone(session1.last_paused_at)
 
         session2 = self.repo.get_by_id(s2)
         self.assertIsNotNone(session2.ended_at)
         self.assertEqual(session2.ended_at, paused_at)
+        self.assertIsNone(session2.last_paused_at)
 
     def test_get_since_filters_and_orders_desc(self):
         old = Session(subject="Eski", started_at=datetime(2026, 1, 1, 10, 0))

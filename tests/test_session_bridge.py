@@ -94,6 +94,20 @@ class TestSessionBridge(unittest.TestCase):
         self.assertEqual(len(received), 1)
         self.assertEqual(result["subject"], "Kimya")
 
+    def test_finish_session_uses_finished_session_duration_for_stats(self):
+        from datetime import datetime, timedelta
+        started = datetime(2026, 12, 9, 9, 0, 0)
+        active = Session(subject="Fizik", id=9, started_at=started, last_paused_at=started + timedelta(minutes=10))
+        finished = Session(subject="Fizik", id=9, started_at=started, ended_at=started + timedelta(minutes=10))
+        self.session_svc.has_active = True
+        self.session_svc.active_session = active
+        self.session_svc.finish.return_value = finished
+        self.distraction_svc.get_for_session.return_value = []
+
+        result = self.bridge.finishSession("")
+
+        self.assertEqual(result["durationSec"], 600)
+
     def test_pause_and_resume_session_emits_isPausedChanged(self):
         from datetime import datetime
         session = Session(subject="Tarih", id=3, last_paused_at=None)
@@ -136,7 +150,13 @@ class TestSessionBridge(unittest.TestCase):
         self.assertEqual(len(paused_changed), 2)
 
     def test_planned_minutes_countdown_emits_targetCompleted_and_pauses(self):
-        session = Session(subject="Matematik", id=5, last_paused_at=None)
+        from datetime import datetime, timedelta
+        session = Session(
+            subject="Matematik",
+            id=5,
+            started_at=datetime.now() - timedelta(seconds=60),
+            last_paused_at=None,
+        )
         self.session_svc.has_active = True
         self.session_svc.active_session = session
 
@@ -152,6 +172,33 @@ class TestSessionBridge(unittest.TestCase):
         self.assertEqual(self.bridge.elapsedSec, 60)
         self.session_svc.pause.assert_called_once()
         self.assertEqual(len(completed), 1)
+
+    def test_planned_25min_target_completes_with_exact_1500_sec_after_pauses(self):
+        from datetime import datetime, timedelta
+        from unittest.mock import MagicMock
+        from app.services.session_service import SessionService
+
+        repo = MagicMock()
+        repo.insert.return_value = 10
+        svc = SessionService(repo)
+        distraction_svc = MagicMock()
+        distraction_svc.get_for_session.return_value = []
+        bridge = SessionBridge(svc, distraction_svc, settings_path=self._settings_path)
+        bridge.setPlannedMinutes(25)
+
+        start_time = datetime.now() - timedelta(minutes=27, seconds=2)
+        session = svc.start("Matematik")
+        session.started_at = start_time
+        session.total_paused_sec = 120  # 2 dk duraklatılmış, gerçek odak = 25 dk + 2 sn gecikme
+
+        bridge._elapsed = 1499
+        bridge._tick()
+
+        self.assertEqual(bridge.elapsedSec, 1500)
+        self.assertTrue(bridge.isPaused)
+        self.assertEqual(bridge.peekStats()["durationSec"], 1500)
+        result = bridge.finishSession("")
+        self.assertEqual(result["durationSec"], 1500)
 
     def test_custom_pomodoro_durations_update_targets(self):
         self.bridge.setPomodoroFocusMinutes(50)

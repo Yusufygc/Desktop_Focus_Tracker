@@ -42,7 +42,7 @@ Labs.SystemTrayIcon {
         Labs.MenuSeparator {}
         Labs.MenuItem {
             text: "Çıkış"
-            onTriggered: Qt.quit()
+            onTriggered: root.mainWindow ? root.mainWindow.requestQuit() : Qt.quit()
         }
     }
 

@@ -22,11 +22,10 @@ class Session:
     @property
     def duration_seconds(self) -> int:
         end = self.ended_at or datetime.now()
+        if self.last_paused_at and end > self.last_paused_at:
+            end = self.last_paused_at
         base_dur = int((end - self.started_at).total_seconds())
-        curr_pause = 0
-        if self.last_paused_at and self.ended_at is None:
-            curr_pause = int((datetime.now() - self.last_paused_at).total_seconds())
-        dur = max(0, base_dur - self.total_paused_sec - curr_pause)
+        dur = max(0, base_dur - self.total_paused_sec)
         # Güvenlik koruması: Kapatılmamış bir odak seansı 24 saatten (86400 sn) uzun olamaz.
         if self.ended_at is None and dur > 86400:
             return 0

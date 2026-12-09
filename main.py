@@ -24,6 +24,7 @@ from app.core.database import db
 from app.core.logger import logger
 from app.core.container import AppContainer
 from app.core.global_hotkey import GlobalHotkey
+from app.core.single_instance import SingleInstanceGuard
 
 if getattr(sys, "frozen", False):
     BASE_DIR = sys._MEIPASS
@@ -39,6 +40,11 @@ def main():
     app = QGuiApplication(sys.argv)
     app.setApplicationName("FocusTracker")
     app.setQuitOnLastWindowClosed(False)
+
+    instance_guard = SingleInstanceGuard()
+    if not instance_guard.try_acquire():
+        logger.info("FocusTracker zaten çalışıyor; mevcut pencere öne getiriliyor.")
+        sys.exit(0)
 
     app_icon_path = os.path.join(ICONS_DIR, "256_converted.ico")
     app_icon_url = QUrl.fromLocalFile(app_icon_path).toString() if os.path.exists(app_icon_path) else ""
@@ -77,6 +83,7 @@ def main():
         sys.exit(1)
 
     root_window = engine.rootObjects()[0]
+    instance_guard.activateRequested.connect(root_window.bringToFront)
     # Çoklu monitör / sanal monitör (VDD) veya pencere başlık çubuğu taşmalarına karşı
     # pencereyi her zaman birincil ekranın kullanılabilir alanına sığdırıp ortala
     primary = app.primaryScreen()
@@ -102,6 +109,7 @@ def main():
         nonlocal engine
         hotkey_filter.unregister()
         app.removeNativeEventFilter(hotkey_filter)
+        instance_guard.release()
         engine = None
 
     app.aboutToQuit.connect(cleanup)
